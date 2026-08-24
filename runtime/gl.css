@@ -355,8 +355,8 @@ img[data-gl-fit="contain"]{ object-fit: contain }
 .gl-quiet > *{ max-width:20ch; margin:0 }
 .gl-quiet .gl-q-line{ font-size:clamp(44px,7.5vw,116px); line-height:.95;
                       padding-block:.10em .18em; text-wrap:balance }
-.gl-quiet .gl-q-note{ margin-top:2.5rem; font-size:.8rem; letter-spacing:.28em;
-                      text-transform:uppercase; opacity:.55 }
+.gl-quiet .gl-q-note{ margin-top:2.5rem; font-size:.8rem; letter-spacing:.1em;
+                      max-width:38ch; text-transform:uppercase; opacity:.55 }
 
 /* ── HOLD · a pin that pays. Two images crossfade and the camera pushes while you
    are held. Three separate builds shipped a 2-3 screen hold in which ONE element moved

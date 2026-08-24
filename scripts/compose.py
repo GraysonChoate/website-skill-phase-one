@@ -252,6 +252,7 @@ def check_spec(sections):
 
 GRAPHICS = []
 MISSING  = []
+MARK_REJECT = []
 def graphic_check(path, slot):
     """Is this a photograph, or a sign someone wrote with a marker? Small businesses post
        far more announcements than photographs, and a text card placed as a photograph is
@@ -361,7 +362,21 @@ def build(spec):
         # A LOGO LOCKUP, not just a word. If they have a mark, use it — a build graded a
         # client mascot for a list icon and never thought to put it in the masthead.
         mark = nav.get("logo")
-        lock = (f'<img class="gl-nav-mark" src="{b64(mark)}" alt="{e(spec.get("business"))} mark">'
+        # A MARK IS ARTWORK, NOT A PHOTOGRAPH. A build could not find the real logo and put
+        # a cropped photo of bread rolls in the masthead instead — a 40px rectangle of
+        # blurry food beside the name, which reads as a mistake rather than a brand. The
+        # graphic detector separates them cleanly: a drawn mark is flat and hard-edged, a
+        # photograph is neither. Their real logo scored .63 flat; the bread scored .09.
+        if mark and os.path.exists(mark):
+            before = len(GRAPHICS)
+            graphic_check(mark, "logo")
+            if len(GRAPHICS) == before:          # not detected as artwork -> it is a photo
+                MARK_REJECT.append(os.path.basename(mark))
+                mark = None
+            else:
+                GRAPHICS[:] = [x for x in GRAPHICS if x[1] != "logo"]
+        mw, mh = dims(mark) if mark and os.path.exists(mark) else (0, 0)
+        lock = (f'<img class="gl-nav-mark" src="{b64(mark)}" alt="{e(spec.get("business"))} mark" width="{mw}" height="{mh}">'
                 if mark and os.path.exists(mark) else "")
         navhtml = (f'<header class="gl-nav">{lock}'
                    f'<strong>{e(nav.get("brand", spec.get("business")))}</strong>'
@@ -410,6 +425,14 @@ if __name__ == "__main__":
     open(sys.argv[2], "w").write(out)
     n = len(spec.get("sections", []))
     print(f"  composed {sys.argv[2]} · {n} sections · {len(out)//1024}KB")
+    if MARK_REJECT:
+        print(f"\n  MASTHEAD MARK REFUSED — {MARK_REJECT[0]} is a photograph, not a mark.")
+        print("      A drawn logo is flat and hard-edged; a photograph is neither, and shrunk")
+        print("      into a 40px box beside their name it reads as a mistake. Run:")
+        print("          p1 logo <their-site-url>")
+        print("      It looks in the header, the favicon and og:image. If there genuinely is no")
+        print("      mark, leave nav.logo out — their name set well in type is the better answer.")
+
     if MISSING:
         print(f"\n  *** {len(MISSING)} IMAGE(S) DID NOT EXIST — the page has empty frames where")
         print("      photographs should be. This is not a warning, the page is not finished:")

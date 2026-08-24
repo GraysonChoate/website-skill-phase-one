@@ -65,6 +65,19 @@ def main():
     if not files: print('no images found'); return
     before, after, rows = [], [], []
     for f in files:
+        # A MARK IS NOT A PHOTOGRAPH. Grading exists to pull a mixed set of photos toward
+        # one look; a logo is not part of that set. Running one through cost a build its
+        # masthead: the transparent knockout was flattened to RGB and the white card came
+        # back as a grey rectangle, graded to luma .627, sitting behind the mark on a dark
+        # nav. Marks pass through untouched, alpha intact.
+        base = os.path.basename(f).lower()
+        if 'logo' in base or 'mark' in base:
+            src = Image.open(f)
+            keep = src.convert('RGBA') if src.mode in ('RGBA', 'LA', 'P') else src
+            name = os.path.splitext(os.path.basename(f))[0] + '.webp'
+            keep.save(os.path.join(outd, name), 'WEBP', quality=88, method=6, lossless=True)
+            print(f"  {os.path.basename(f)[:26]:<28} passed through ungraded (a mark, not a photograph)")
+            continue
         im = Image.open(f).convert('RGB')
         b_l, b_s, b_w = measure(im)
         before.append((b_l, b_s, b_w))
