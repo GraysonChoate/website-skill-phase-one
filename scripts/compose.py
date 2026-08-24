@@ -272,42 +272,68 @@ def graphic_check(path, slot):
         pass
 
 
+_ATMOS_N = [0]
+def atmos(kind):
+    """EVERY SECTION GETS AIR IN IT. The composer dressed the hero — gl-lume, gl-grain —
+       and left the other eight sections bare, so the page alternated between a cinematic
+       opening and flat coloured fields. The operator kept saying the same thing: "a lot of
+       empty, unused space that could have had some kind of cool gradient or particle
+       effect", and "I am still not getting that beautiful cinematic emotional scroll".
+       The runtime had aurora drift, film grain and texture the whole time; nothing placed
+       them. Quiet screens get the most, because they have the least else to offer, and the
+       treatment rotates down the page so it reads as weather rather than wallpaper."""
+    n = _ATMOS_N[0]; _ATMOS_N[0] += 1
+    if kind == "quiet":                       # the emptiest screen earns the most air
+        SCORE.append(("AMB-02 aurora drift + AMB-01 film grain", "quiet screen", ""))
+        return " gl-lume gl-tex gl-grain"
+    if kind in ("band", "hold"):              # a photograph underneath: light, not texture
+        SCORE.append(("AMB-02 aurora drift", kind, ""))
+        return " gl-lume gl-grain"
+    if kind == "hero":
+        return " gl-lume gl-grain"
+    # everything else alternates so no two neighbours wear the same coat
+    coats = (" gl-tex gl-grain", " gl-lume gl-grain", " gl-tex", " gl-grain gl-seam")
+    pick = coats[n % len(coats)]
+    SCORE.append(("AMB-01 film grain / AMB-06 colour drift", f"{kind} section", ""))
+    return pick
+
+
 def sec(s):
     t = s.get("type")
     if t == "hero":
         sc, why = scrim_for(s.get("image"), "left")
         SCRIM_LOG.append(("hero", os.path.basename(s.get("image") or "-"), sc, why))
-        return f'''<section class="gl-hero gl-lume gl-grain" style="--gl-scrim:{sc}">
+        return f'''<section class="gl-hero{atmos("hero")}" style="--gl-scrim:{sc}">
 {img(s.get("image"), s.get("alt",""), slot="hero", extra=" data-gl-reframe")}{place("reframe","hero image")}
 <div class="gl-hero-copy">{eyebrow(s.get("eyebrow"))}{head(s.get("h"),"h1"," data-gl-track")}{place("track","hero headline")}{body(s.get("sub"))}</div>
 </section>'''
     if t == "split":
         flip = " gl-split--flip" if s.get("flip") else ""
-        return f'''<section class="gl-s gl-split{flip}">
+        return f'''<section class="gl-s gl-split{flip}{atmos("split")}">
 <figure data-gl-parallax style="--gl-amt:{(-1)**_SEQ.get("parallax",0) * 64}px">{img(s.get("image"), s.get("alt",""), slot="split")}</figure>{place("parallax","split figure")}
 <div>{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}{body(s.get("body"))}</div>
 </section>'''
     if t == "quiet":
         note = f'<p class="gl-q-note" data-gl-reveal>{e(s.get("note"))}</p>' if s.get("note") else ""
-        return f'''<section class="gl-quiet">
+        return f'''<section class="gl-quiet{atmos("quiet")}">
 <h2 class="gl-q-line gl-display" data-gl-split="line" data-gl-track>{e(s.get("h"))}</h2>{place("track","quiet line")}{note}
 </section>'''
     if t == "band":
         sc, why = scrim_for(s.get("image"), "left")
         SCRIM_LOG.append(("band", os.path.basename(s.get("image") or "-"), sc, why))
-        return f'''<section class="gl-band" style="--gl-scrim:{sc}">
+        return f'''<section class="gl-band{atmos("band")}" style="--gl-scrim:{sc}">
 {img(s.get("image"), s.get("alt",""), slot="band", extra=' data-gl-wipe')}{place("wipe","band image")}
 {eyebrow(s.get("eyebrow"))}{head(s.get("h"))}{body(s.get("body"))}
 </section>'''
     if t == "hold":
-        return f'''<section class="gl-hold">
+        return f'''<section class="gl-hold{atmos("hold")}">
 <div class="gl-hold-stick">
 {img(s.get("image_a"), s.get("alt_a",""), "gl-hold-a", slot="hold", extra=" data-gl-reframe")}{place("reframe","hold plate A")}
 {img(s.get("image_b"), s.get("alt_b",""), "gl-hold-b", slot="hold")}
 <div class="gl-hold-copy">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}{body(s.get("body"))}</div>
 </div></section>'''
     if t == "num":
-        return f'''<section class="gl-s gl-num">
+        return f'''<section class="gl-s gl-num{atmos("num")}">
 <figure>{img(s.get("image"), s.get("alt",""), slot="num")}</figure>
 <div class="gl-n gl-odo" data-gl-odo>{e(s.get("number"))}</div>
 <div class="gl-n-say">{eyebrow(s.get("label"))}{body(s.get("body"))}</div>
@@ -317,14 +343,14 @@ def sec(s):
                        f'{img(i.get("src") if isinstance(i,dict) else i, (i.get("alt") if isinstance(i,dict) else ""), slot="gallery")}</figure>'
                        for n, i in enumerate(s.get("images", [])))
         if s.get("images"): place("parallax", f'gallery x{len(s.get("images", []))}')
-        return f'''<section class="gl-s">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
+        return f'''<section class="gl-s{atmos('gallery')}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
 <div class="gl-gallery">{figs}</div></section>'''
     if t == "list":
         rows = "".join(
             f'<div data-gl-reveal>{img(i.get("image"), i.get("alt",""))}<div><strong>{e(i.get("h"))}</strong>'
             f'<p>{e(i.get("body"))}</p></div><span>{e(i.get("meta"))}</span></div>'
             for i in s.get("items", []))
-        return f'''<section class="gl-s">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
+        return f'''<section class="gl-s{atmos('list')}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
 <div class="gl-list">{rows}</div></section>'''
     if t == "quote":
         qs = "".join(f'<blockquote data-gl-reveal data-gl-wipe="up">{e(i.get("q"))}<cite>{e(i.get("cite"))}</cite></blockquote>'
@@ -334,14 +360,14 @@ def sec(s):
         # rectangle bottom and top (audit checks void/breathe) — light content gets the tight
         # rhythm instead of being stretched to fill a frame it cannot fill honestly.
         tight = " gl-s--tight" if len(s.get("items", [])) <= 2 else ""
-        return f'''<section class="gl-s{tight}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
+        return f'''<section class="gl-s{tight}{atmos('quote')}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
 <div class="gl-quote">{qs}</div></section>'''
     if t == "facts":
         cols = "".join(f'<div data-gl-reveal><h3>{e(c.get("h"))}</h3>' + "".join(f'<p>{e(l)}</p>' for l in c.get("lines", [])) + '</div>'
                        for c in s.get("cols", []))
         nlines = sum(len(c.get("lines", [])) for c in s.get("cols", []))
         tight = " gl-s--tight" if nlines <= 12 else ""
-        return f'''<section class="gl-s{tight}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
+        return f'''<section class="gl-s{tight}{atmos('facts')}">{eyebrow(s.get("eyebrow"))}{head(s.get("h"))}
 <div class="gl-facts">{cols}</div></section>'''
     if t == "foot":
         cols = "".join(f'<div><h3>{e(c.get("h"))}</h3>' + "".join(f'<p>{e(l)}</p>' for l in c.get("lines", [])) + '</div>'

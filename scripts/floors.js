@@ -830,12 +830,21 @@
     }
     return a;
   };
+  /* A WASH ONLY RESCUES LIGHT TYPE. Standing down wherever a wash existed opened a hole:
+     a build set a heading in dark brown, rgb(43,31,20), inside a band carrying an 0.88
+     black wash, and this check looked away from dark-on-dark. The operator read it off
+     the screen immediately — "I should always be able to read the text". So the stand-down
+     applies only when the wash is working FOR the type, which means the type is light.
+     Dark type over a dark wash is not an estimate to defer on; it is a certain failure. */
+  const isLight = e => { const L = lum(cs(e).color); return L != null && L > 0.45; };
   const underWash = e => { let n = e;
     while (n && n !== document.documentElement) { if (washOn(n) >= 0.35) return true; n = n.parentElement; }
     return false; };
+  const washRescues = e => underWash(e) && isLight(e);
+  const darkOnWash  = e => underWash(e) && !isLight(e);
 
   const low = $$('p,li,a,h1,h2,h3,h4,span,td,button').filter(vis).filter(e => (e.textContent||'').trim().length > 3)
-    .filter(e => !underWash(e))
+    .filter(e => !washRescues(e))
     .filter(e => { const s = cs(e), fs = parseFloat(s.fontSize);
       const L1 = lum(s.color), L2 = lum(bgOf(e)); if (L1 == null || L2 == null) return false;
       const cr = (Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);
@@ -846,6 +855,15 @@
     const sid = sec ? (sec.id || (sec.className||'').toString().trim().split(/\s+/)[0] || sec.tagName.toLowerCase()) : '';
     return `"${(el.textContent||'').trim().slice(0,20)}"${sid ? ' in ' + sid : ''}`;
   }).join(' · ');
+  const dark = $$('p,li,a,h1,h2,h3,h4,span,td,button').filter(vis)
+    .filter(e => (e.textContent||'').trim().length > 3).filter(darkOnWash);
+  ok('54b', dark.length === 0, `${dark.length} element(s) set in DARK type on top of a dark readability wash: `
+     + dark.slice(0,4).map(e => `"${(e.textContent||'').trim().slice(0,22)}"`).join(' · ')
+     + ' · a wash darkens the ground to rescue LIGHT type. Dark type over the same wash is'
+     + ' dark-on-dark and cannot be read at any scrim value — raising the scrim makes it worse.'
+     + ' Either set this type light, or drop the scrim on this section and let the copy sit on'
+     + ' a clean ground.');
+
   ok('54', low.length === 0, `${low.length} elements below WCAG AA contrast — EVERY ONE: ${lowList}`
      + ' · 4.5:1 is the LEGAL MINIMUM, not the target. A build tuned its hero scrim to just clear'
      + ' this and the operator still called the copy hard to read. Design for a confident, obvious'

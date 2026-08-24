@@ -392,6 +392,14 @@ img[data-gl-fit="contain"]{ object-fit: contain }
   background:linear-gradient(var(--gl-scrim-angle,100deg),
     rgba(0,0,0,var(--gl-scrim,.60)), rgba(0,0,0,calc(var(--gl-scrim,.60)*.2)) 78%, transparent) }
 .gl-band > :not(img){ position:relative; z-index:2; max-width:22ch }
+/* A BAND ALWAYS CARRIES A DARK WASH, SO ITS TYPE IS ALWAYS LIGHT. .gl-hero sets its copy
+   white and .gl-hold sets its copy white; this one never set a colour at all, so the type
+   inherited the page ink — dark brown — and painted it over an 0.88 black scrim. The
+   heading read as a shadow of itself. Inheriting a colour is not a decision; this is. */
+.gl-band > :not(img){ color:#fff }
+.gl-band h1, .gl-band h2, .gl-band h3{ color:#fff; text-shadow:0 1px 16px rgba(0,0,0,.55) }
+.gl-band p{ color:#fff; opacity:.94; text-shadow:0 1px 14px rgba(0,0,0,.5) }
+.gl-band .eyebrow{ color:#fff; opacity:1; text-shadow:0 1px 14px rgba(0,0,0,.7) }
 
 /* ── NUM · a number INSIDE a composition. Never alone on a field (check 43b). ── */
 .gl-num{ display:grid; grid-template-columns:auto 1fr; gap:clamp(2rem,5vw,5rem);
