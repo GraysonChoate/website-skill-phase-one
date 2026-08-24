@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# p1 — one entry point for the whole build.
+#
+# WHY THIS EXISTS. A measured run made 103 bash calls and 65 of them — sixty-three
+# percent — did nothing but establish where things were: cd, export WORKDIR=, ASSETS=,
+# OUT=, over and over, because every shell starts fresh and nothing remembered the job.
+# Another 20 calls grepped gl.css and floors.js to find out what classes exist and what
+# a failing check meant. None of that is work. It is the build asking itself for
+# directions. p1 remembers the job and answers those questions directly.
+#
+# Never cd. Never export. Every command below works from anywhere.
+
+set -uo pipefail
+SKILL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+S="$SKILL/scripts"
+RIG="${GL_RIG:-$HOME/.gl-rig}"
+MEM="$RIG/current"
+STAMP="$RIG/started"
+
+die(){ echo "  $*" >&2; exit 1; }
+
+# THE CLOCK. Twenty minutes is the budget, and a budget nobody can see is a wish.
+# Measured runs came in at 39 and 48 minutes and neither knew it was over until it was
+# finished. Every command prints where the job stands against the clock and says what
+# that means, so the build spends the time deliberately instead of discovering the
+# overrun afterwards.
+elapsed(){ [ -f "$STAMP" ] || { echo 0; return; }; echo $(( ($(date +%s) - $(cat "$STAMP")) / 60 )); }
+clock(){
+  [ -f "$STAMP" ] || return 0
+  local m; m=$(elapsed)
+  local bar
+  if   [ "$m" -lt 10 ]; then bar="on time"
+  elif [ "$m" -lt 14 ]; then bar="STOP SOURCING IMAGES — you should be writing the spec now"
+  elif [ "$m" -lt 18 ]; then bar="COMPOSE AND AUDIT NOW — no more gathering"
+  elif [ "$m" -lt 23 ]; then bar="LAST AUDIT ROUND. Fix only what a viewer would see, then ship"
+  else                       bar="OVER BUDGET at ${m}m — ship what you have and say what is unresolved"
+  fi
+  printf '\n  [ %2dm / 20m ]  %s\n' "$m" "$bar" >&2
+}
+trap clock EXIT
+
+work(){
+  [ -f "$MEM" ] || die "no job yet — run:  p1 init <business-slug>"
+  local w; w="$(cat "$MEM")"
+  [ -d "$w" ] || die "job directory is gone: $w  — run p1 init again"
+  printf '%s' "$w"
+}
+
+cmd="${1:-help}"; shift 2>/dev/null || true
+
+case "$cmd" in
+
+init)
+  slug="${1:?usage: p1 init <business-slug> [parent-dir]}"
+  parent="${2:-$PWD}"
+  w="$parent/$slug"
+  mkdir -p "$w/assets" "$RIG"
+  printf '%s' "$w" > "$MEM"
+  date +%s > "$STAMP"
+  echo "  job: $slug"
+  echo "  clock started — the budget is 20 minutes, and every p1 command shows it"
+  echo "  dir: $w"
+  echo "  assets go in: $w/assets"
+  echo ""
+  echo "  Nothing else needs a path from here on. p1 remembers this."
+  ;;
+
+where)  echo "$(work)" ;;
+
+selftest) python3 "$S/selftest.py" ;;
+
+fetch)  python3 "$S/fetchimg.py" "$(work)/assets" "$@" ;;
+
+logo)   python3 "$S/getlogo.py" "${1:?usage: p1 logo <their-site-url>}" "$(work)/assets" ;;
+
+harvest) python3 "$S/harvest.py" "${1:-$(work)/assets}" ;;
+
+sheet)  python3 "$S/contactsheet.py" "${1:-$(work)/assets}" ;;
+
+img)    python3 "$S/imagesmith.py" "$@" ;;
+
+grade)  python3 "$S/grade.py" "${1:-$(work)/assets}" "${2:-$(work)/graded}" ;;
+
+compose)
+  w="$(work)"
+  # THE GATE IS A GATE. "Do not start composing until the imagery gate passes" was written
+  # in the procedure and ignored, because nothing enforced it — the audit only noticed
+  # afterwards, once a thin set had already been built into a page. A requirement a tool
+  # refuses to skip survives context pressure; a sentence does not.
+  if [ "${1:-}" = "--anyway" ]; then shift; else
+    if [ ! -f "$w/assets/.gl-harvest-pass" ] && [ ! -f "$w/graded/.gl-harvest-pass" ]; then
+      echo ""
+      echo "  REFUSED — the imagery gate has not passed."
+      echo "  Run:  p1 harvest"
+      echo "  It counts what you actually have and tells you how many SCREENS that supports."
+      echo "  A build that skipped it made 13.6 screens out of 10 images: 20% image area and"
+      echo "  two consecutive screens at 11% ink. That costs an hour to fix afterwards and"
+      echo "  twenty seconds to avoid now."
+      echo ""
+      echo "  If you have a real reason to build without it:  p1 compose --anyway"
+      echo ""
+      exit 1
+    fi
+  fi
+  spec="${1:-$w/page.json}"
+  out="${2:-$w/$(basename "$w")-concept.html}"
+  [ -f "$spec" ] || die "no spec at $spec — write it first (p1 kit shows the format)"
+  python3 "$S/compose.py" "$spec" "$out"
+  ;;
+
+audit)
+  w="$(work)"
+  f="${1:-$(ls -t "$w"/*.html 2>/dev/null | head -1)}"
+  [ -n "$f" ] || die "no page to audit — run p1 compose first"
+  GL_ELAPSED="$(elapsed)" bash "$S/run-audit.sh" "$f" "${2:-audit}"
+  ;;
+
+# ---- the two questions that cost 20 grep calls last run --------------------
+
+cards)  python3 "$S/cards.py" list "$@" ;;
+
+card)   python3 "$S/cards.py" "${1:?usage: p1 card <ID>, e.g. p1 card IMG-03}" ;;
+
+kit)
+  echo ""
+  echo "  SPEC FORMAT AND SECTION TYPES"
+  echo "  -----------------------------"
+  python3 "$S/compose.py" | sed 's/^/  /'
+  echo ""
+  echo "  SECTION CLASSES available in the runtime:"
+  grep -oE '^\.gl-[a-z-]+' "$SKILL/runtime/gl.css" | sort -u | tr '\n' ' ' | fold -sw 76 | sed 's/^/    /'
+  echo ""
+  echo "  MOTION HOOKS the runtime understands (the composer places these for you):"
+  grep -ohE 'data-gl-[a-z-]+' "$SKILL/runtime/gl.js" "$SKILL/runtime/gl.css" \
+    | sort -u | tr '\n' ' ' | fold -sw 76 | sed 's/^/    /'
+  echo ""
+  echo "  You do not need to open gl.css. If something here is not enough, say so."
+  echo ""
+  ;;
+
+check)
+  id="${1:?usage: p1 check <check-id>, e.g. p1 check 54}"
+  echo ""
+  grep -n "\"$id\"\|'$id'\| $id ·" "$S/floors.js" | head -4 | sed 's/^/  /'
+  awk -v id="$id" '
+    index($0, "\"" id "\"") || index($0, "'"'"'" id "'"'"'") { hit=1 }
+    hit { print "  " $0; n++ }
+    n > 14 { exit }
+  ' "$S/floors.js"
+  echo ""
+  ;;
+
+status)
+  w="$(work)"
+  echo "  dir     $w"
+  echo "  assets  $(ls "$w"/assets 2>/dev/null | wc -l | tr -d ' ') files"
+  echo "  graded  $(ls "$w"/graded 2>/dev/null | wc -l | tr -d ' ') files"
+  echo "  spec    $([ -f "$w/page.json" ] && echo present || echo MISSING)"
+  echo "  page    $(ls -t "$w"/*.html 2>/dev/null | head -1 | xargs -I{} basename {} 2>/dev/null || echo none)"
+  echo "  round   $(cat "$w/.gl-audit-round" 2>/dev/null || echo 0)"
+  echo "  elapsed $(elapsed) min of 20"
+  ;;
+
+help|*)
+  cat <<'EOF'
+
+  p1 — every command works from anywhere. Never cd, never export.
+
+    p1 init <slug>        start a job; everything below remembers it
+    p1 status             where the job stands
+    p1 selftest           check the skill has not broken itself
+    p1 kit                spec format, section types, classes, motion hooks
+    p1 cards [family]     all 71 effect cards, one line each
+    p1 card <ID>          one card, with its working code and its guards
+    p1 check <id>         what a failing audit check actually means
+
+    p1 logo <site-url>    find their mark — header, favicon or og:image
+    p1 fetch "<query>" [-n 8]   go and get photographs
+    p1 harvest            the imagery gate — run before you build
+    p1 sheet              contact sheet of every candidate, to LOOK at
+    p1 img <sub> ...      probe / crops / food / triage / graphic
+    p1 grade              normalise the set to one grade
+
+    p1 compose            spec -> finished page
+    p1 audit              measure the page, write filmstrip frames
+
+  A build that uses these makes about a third of the bash calls of one that
+  does not, because none of them spend a turn working out where things are.
+
+EOF
+  ;;
+esac

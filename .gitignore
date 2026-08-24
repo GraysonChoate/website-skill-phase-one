@@ -1,0 +1,8 @@
+# working files a build leaves behind — never part of the skill
+.gl-audit-round
+_audit-frame-*.png
+_treat-*.png
+_debug-*.png
+.DS_Store
+__pycache__/
+*.pyc

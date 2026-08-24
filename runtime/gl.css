@@ -1,0 +1,435 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   GL RUNTIME · v1  — tested motion primitives for Phase 1 concept pages.
+   INLINE THIS FILE. Compose with data-attributes; never re-author these
+   mechanisms by hand. Every bug this prevents was found in a shipped page.
+
+   CONTRACT
+     · VISIBLE IS THE BASE STATE. No JS, no support, reduced motion → readable.
+     · Nothing is gated on hover. Scroll is the only guaranteed input.
+     · --p is progress 0→1 through an element's view range, set by gl.js.
+     · Tight line-height always carries descender padding.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@property --p    { syntax:"<number>"; initial-value:1; inherits:false }
+@property --gp   { syntax:"<number>"; initial-value:0; inherits:true  }
+@property --duo  { syntax:"<number>"; initial-value:0; inherits:true  }
+
+:root{
+  --gl-e: cubic-bezier(.16,1,.3,1);
+  --gl-grain-url: none;             /* gl.js replaces this with inline SVG turbulence */
+  --mx: .5; --my: .5;              /* pointer, normalised. Additive only. */
+  --gp: 0;                          /* page scroll progress 0→1 */
+}
+
+/* ── 1 · REVEAL ─────────────────────────────────────────────────────────────
+   Base state is VISIBLE. gl.js sets --p from 0→1 as the element enters and
+   COMPLETES BY 35% COVER, so nothing is ever faint at rest. A shipped page had
+   4/4 elements at 0.10 opacity two seconds after the scroll stopped. */
+@property --pc { syntax:"<number>"; initial-value:.5; inherits:true }
+/* MUST inherit: kit sections set --pc on the SECTION and their images read it.
+   With inherits:false every kit image froze at the 0.5 default and never moved. */
+.gl-on [data-gl-reveal]{
+  opacity: calc(.08 + .92 * var(--p));
+  /* --p rises and completes early (readable at rest);
+     --pc runs the FULL traversal so the element keeps drifting after it has arrived.
+     Without the second term the page goes dead in the middle of every section. */
+  transform: translate3d(0,
+    calc((1 - var(--p)) * var(--gl-rise, 22px) + (var(--pc) - .5) * var(--gl-drift, 16px)), 0);
+  will-change: opacity, transform;
+}
+[data-gl-reveal="soft"] { --gl-rise: 10px }
+[data-gl-reveal="far"]  { --gl-rise: 46px }
+
+/* ── 2 · SPLIT TEXT ─────────────────────────────────────────────────────────
+   The line is the flex unit, never the character. A shipped <h1> was 900px
+   wide and 4851px TALL because 48 char-spans each wrapped onto their own line. */
+[data-gl-split]{ --gl-lh: 1 }
+.gl-line{ display:block; overflow:hidden; padding-block:.02em .14em }
+.gl-line > .gl-lineinner{
+  display:block;
+  transform: translate3d(0, calc((1 - var(--p)) * 105%), 0);
+  opacity: calc(.15 + .85 * var(--p));
+}
+.gl-ch{
+  display:inline-block;            /* NEVER block — this is the 4851px bug */
+  white-space:pre;
+  transform: translate3d(0, calc((1 - var(--p)) * .5em), 0);
+  opacity: calc(.1 + .9 * var(--p));
+}
+
+/* ── 3 · DISPLAY TYPE ───────────────────────────────────────────────────────
+   line-height below 1 makes the line box SHORTER than the letters; any
+   overflow:hidden ancestor then slices caps and descenders. Compensate always. */
+.gl-display{
+  line-height:.9;
+  padding-block:.12em .20em;       /* REQUIRED at lh<1 */
+  text-wrap:balance;
+  letter-spacing:-.03em;
+}
+.gl-display--tight{ line-height:.82; padding-block:.16em .24em }
+
+/* ── 4 · ODOMETER ───────────────────────────────────────────────────────────
+   ONE --dh, in em, used in all four places. A shipped page had an 86px window
+   holding 93px glyphs, so neighbouring digits sat permanently inside it. */
+.gl-odo{ --dh:1.15em; display:inline-flex; gap:.01em; font-variant-numeric:tabular-nums }
+.gl-odo .gl-digit{ height:var(--dh); line-height:var(--dh); overflow:hidden }
+.gl-odo .gl-strip{
+  display:flex; flex-direction:column;
+  transform: translateY(calc(var(--d,0) * -1 * var(--dh)));
+  transition: transform 1.15s var(--gl-e);
+}
+.gl-odo .gl-strip > span{ display:block; height:var(--dh); line-height:var(--dh) }
+
+/* ── 4b · NEVER DISTORT ────────────────────────────────────────────────────
+   width/height attributes that disagree with the real file define a WRONG box
+   and the image squashes into it. object-fit:cover makes the box safe either
+   way. A shipped page squashed three photographs of food this exact way. */
+img{ object-fit: cover }
+img[data-gl-fit="contain"]{ object-fit: contain }
+
+/* ── 4c · COMPOSITE PATTERNS — the good thing, by default ─────────────────
+   Three defects kept recurring because each fix was opt-in: a static hero, copy
+   unreadable over a photograph, and a card grid that arrives all at once. These
+   patterns bundle the correct answer so a build gets it by writing one class. */
+
+/* HERO — full-bleed photograph, camera always pushing in, copy always readable.
+   The scrim is NOT optional: an operator flagged white type on a bright barbershop
+   photo, and 173 elements failed contrast on that page. */
+.gl-hero{ position:relative; min-height:88svh; overflow:clip; isolation:isolate;
+          display:grid; align-content:center;
+          padding-top:var(--gl-bar,76px); }   /* the h1 must clear the masthead */
+.gl-hero > img, .gl-hero > video{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;
+  transform: scale(calc(1 + var(--pc,.5) * .10));      /* the camera never sits still */
+  transform-origin: 50% 45%;
+}
+.gl-hero::before{                                       /* the readability scrim */
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  /* THE WASH COVERS THE TYPE, NOT THE PHOTOGRAPH. An earlier version held 92% of the
+     scrim out to 46% of the frame and laid a further 30% flat wash over everything, so a
+     full-width headline would stay legible. On a food hero that is fatal: measured on a
+     taqueria build, the dish went from luma .479 to .196 and its saturation halved, and
+     the operator has said three times that food must never look dull. Every check passed.
+     The copy block is capped near 22ch, so the wash now falls away just past it and the
+     rest of the picture is left alone. --gl-scrim-reach widens it for a headline that
+     genuinely spans the frame. */
+  background:
+    linear-gradient(var(--gl-scrim-angle, 100deg),
+      rgba(0,0,0,var(--gl-scrim, .62)) 0%,
+      rgba(0,0,0,calc(var(--gl-scrim, .62) * .88)) calc(var(--gl-scrim-reach, 58%) * .48),
+      rgba(0,0,0,calc(var(--gl-scrim, .62) * .38)) calc(var(--gl-scrim-reach, 58%) * .80),
+      rgba(0,0,0,calc(var(--gl-scrim, .62) * .10)) var(--gl-scrim-reach, 58%),
+      transparent calc(var(--gl-scrim-reach, 58%) + 14%)),
+    linear-gradient(rgba(0,0,0,calc(var(--gl-scrim, .62) * .06)),
+                    rgba(0,0,0,calc(var(--gl-scrim, .62) * .12)));
+}
+.gl-hero > *:not(img):not(video):not(.gl-rescue){ position:relative; z-index:2 }
+
+/* THE COPY CARRIES ITS OWN GROUND. Narrowing the frame wash to spare the photograph
+   left the sub-copy sitting on a bright tortilla at roughly 2.5:1 — legible headline,
+   unreadable paragraph. A plate under the copy block solves it exactly where the
+   problem is: the type is always readable, and not one pixel of the dish is touched. */
+.gl-hero-copy{ position:relative; isolation:isolate;
+               max-width:min(46rem, 60%); }   /* the plate is sized off this box —
+               left full-width, a percentage inset spread the wash across the dish */
+.gl-hero-copy::before{
+  content:""; position:absolute; z-index:-1; pointer-events:none;
+  inset:-7% -9% -11% -12%;
+  background: radial-gradient(120% 100% at 22% 55%,
+                rgba(0,0,0,calc(var(--gl-plate, .52) * 1)) 0%,
+                rgba(0,0,0,calc(var(--gl-plate, .52) * .78)) 38%,
+                rgba(0,0,0,calc(var(--gl-plate, .52) * .34)) 66%,
+                transparent 84%);
+  filter: blur(14px);
+}
+
+/* RESCUE — a photograph too small for a full-bleed slot but too good to lose.
+   Blurred wash fills the frame, the sharp original rides on top at native size. */
+.gl-hero > .gl-rescue, .gl-band > .gl-rescue, .gl-hold > .gl-rescue,
+.gl-rescue{ position:absolute; inset:0; z-index:0; overflow:clip;
+            display:grid; place-items:center; }
+.gl-rescue-bg{ position:absolute; inset:-8%; width:116%; height:116%;
+               object-fit:cover; filter:blur(46px) saturate(1.18) brightness(.92);
+               transform: scale(calc(1 + var(--pc,.5) * .10)); }
+.gl-rescue-fg{ position:absolute; top:0; bottom:0; left:50%; height:100%;
+               width:min(100%, var(--gl-rw, 100%)); aspect-ratio:auto;
+               object-fit:cover; object-position:var(--gl-rpos, 50% 50%);
+               transform: translateX(-50%) scale(calc(1 + var(--pc,.5) * .06));
+               box-shadow: 0 40px 120px -30px rgba(0,0,0,.55); }
+/* A full-height panel at the photograph OWN native width, cover-cropped to the
+   subject. Nothing is upscaled and nothing is letterboxed: a tall portrait
+   becomes a tall sharp panel with the blurred wash carrying the rest of the frame. */
+@media (max-width:760px){ .gl-rescue-fg{ max-width:100%; } }
+
+/* CARD GRID — arrives in sequence, not all at once, and lights under the cursor.
+   An operator asked for "a rippling effect as I move through them"; this is it,
+   and it costs one class. */
+.gl-cards{ display:grid; gap:var(--gl-gap, 20px);
+           grid-template-columns: repeat(auto-fit, minmax(var(--gl-cardmin, 22rem), 1fr)); }
+.gl-cards > *{
+  position:relative; isolation:isolate;
+  opacity: calc(.1 + .9 * var(--p,1));
+  transform: translate3d(0, calc((1 - var(--p,1)) * 26px), 0);
+  transition: box-shadow .45s var(--gl-e), background-color .45s var(--gl-e);
+}
+.gl-cards > *::after{                                   /* the ripple under the pointer */
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background: radial-gradient(60% 70% at calc(var(--mx,.5) * 100%) calc(var(--my,.5) * 100%),
+    color-mix(in oklab, var(--gl-accent, #d8a24a) 16%, transparent), transparent 68%);
+  opacity:0; transition: opacity .5s var(--gl-e);
+}
+.gl-cards:hover > *::after{ opacity:.55 }
+.gl-cards > * > *:not(.gl-rescue){ position:relative; z-index:2 }
+/* min-width is what stops five quotes squeezing to 62px wide — check 51c */
+
+/* SECTION — clears an opaque masthead. Content running under the bar was measured at
+   12 of 17 scroll positions on a shipped page. */
+:root{ scroll-padding-top: var(--gl-bar, 76px) }
+.gl-sec{ padding-block: calc(var(--gl-bar, 76px) + 6vh) 12vh }
+
+/* ── 5 · DEPTH — differential rate. Foreground and background never agree. ── */
+[data-gl-parallax][data-gl-parallax]{ transform: translate3d(0, calc((var(--p) - .5) * var(--gl-amt, 60px)), 0) }
+.gl-layers{ position:relative; overflow:clip; isolation:isolate }
+.gl-layers > *{ position:absolute; inset:-6%; width:112%; height:112%; object-fit:cover }
+.gl-layers .gl-scrim { transform: translate3d(0, calc((var(--p) - .5) * 74px), 0) scale(1.06); filter:blur(2px) }
+.gl-layers .gl-mid   { transform: translate3d(0, calc((var(--p) - .5) * 30px), 0) }
+.gl-layers .gl-detail{ transform: translate3d(0, calc((var(--p) - .5) * -26px), 0) }
+.gl-layers .gl-fill  { position:relative; inset:auto; width:100%; height:100%; opacity:0; pointer-events:none }
+
+/* ── 6 · THE CAMERA — push in, never out. Attention, not departure. ───────── */
+[data-gl-push][data-gl-push]{ transform: scale(calc(1 + var(--p) * var(--gl-push, .09))); transform-origin:center }
+[data-gl-push-wrap]{ overflow:clip }
+[data-gl-reframe][data-gl-reframe]{ object-position: 50% calc(38% + var(--p) * 24%) }
+
+/* ── 7 · WIPE — reveal by clip, not by fade. Cinema, not slideshow. ───────── */
+.gl-on [data-gl-wipe][data-gl-wipe]{ clip-path: inset(calc((1 - var(--p)) * 100%) 0 0 0) }
+.gl-on [data-gl-wipe="up"][data-gl-wipe="up"]   { clip-path: inset(0 0 calc((1 - var(--p)) * 100%) 0) }
+.gl-on [data-gl-wipe="left"][data-gl-wipe="left"] { clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0) }
+
+/* ── 8 · TRACKING — a headline settles as it arrives. ────────────────────── */
+[data-gl-track][data-gl-track]{ letter-spacing: calc(-.055em + var(--p) * .025em) }
+
+/* ── 9 · THE GROUND — the whole page as one continuous take (PAL-01). ────── */
+[data-gl-ground]{
+  background-color: color-mix(in oklab, var(--gl-g1, #f6f1e7), var(--gl-g2, #efe6d6) calc(var(--gp) * 100%));
+  background-image:
+    radial-gradient(120% 80% at 50% 0%,
+      color-mix(in oklab, var(--gl-warm, #d8b26a) 30%, transparent), transparent 72%);
+  background-attachment: fixed;
+  /* background-position is a REAL, measurable, continuously-changing value — a
+     color-mix() alone serialises unresolved and reads as "nothing moved". */
+  background-position: 50% calc(-18vh + var(--gp) * 34vh);
+  background-repeat: no-repeat;
+  background-size: 150% 130%;
+}
+/* A textured ground beats a flat fill everywhere — costs nothing, reads as material.
+   A flat fill is the single most common reason a section looks unfinished. */
+.gl-tex{
+  position:relative; isolation:isolate;
+  background-image:
+    radial-gradient(110% 70% at 20% 0%, color-mix(in oklab, var(--gl-warm,#d8a24a) 9%, transparent), transparent 62%),
+    linear-gradient(180deg, color-mix(in oklab, currentColor 3%, transparent), transparent 40%),
+    var(--gl-grain-url);
+  background-size: auto, auto, 180px;
+  background-position: 0 0, 0 0, calc(var(--gp,0) * -60px) calc(var(--gp,0) * 160px);
+}
+.gl-tex > *:not(.gl-rescue){ position:relative; z-index:1 }
+
+/* ── 10 · THE POINTER — free second axis. Additive; iPad has no cursor. ──── */
+.gl-lume{ position:relative; isolation:isolate }
+.gl-lume::after{
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:2;
+  background: radial-gradient(38% 46% at calc(var(--mx) * 100%) calc(var(--my) * 100%),
+    color-mix(in oklab, var(--gl-lume-c, #fff) 26%, transparent), transparent 70%);
+  mix-blend-mode: soft-light;
+  opacity: var(--gl-lume-o, .85);
+  transition: opacity .4s var(--gl-e);
+}
+.gl-lean{ transform: translate3d(calc((var(--mx) - .5) * var(--gl-lean, 14px)),
+                                 calc((var(--my) - .5) * var(--gl-lean, 14px)), 0) }
+
+/* ── 11 · SEAM — the edge between bands moves as you cross it. ───────────── */
+.gl-seam{ position:relative }
+.gl-seam::before{
+  content:""; position:absolute; left:0; right:0; top:-1px; height:78px; pointer-events:none;
+  background:inherit;
+  clip-path: ellipse(calc(70% + var(--p) * 30%) 100% at 50% 0%);
+}
+
+/* ── 12 · GRAIN — unifies mismatched sources; makes cheap images read as film ── */
+.gl-grain{ position:relative; isolation:isolate }
+.gl-grain{ background-image: var(--gl-grain-url); background-size:170px;
+           background-position: calc(var(--gp,0) * -70px) calc(var(--gp,0) * 190px); }
+.gl-grain > *:not(.gl-rescue):not(img):not(video){ position:relative }
+
+/* ── 13 · MARQUEE — continuous, scroll-nudged, never a hover toy. ────────── */
+.gl-marquee{ overflow:clip; display:flex; gap:2.4rem; white-space:nowrap }
+.gl-marquee > *{ animation: gl-mq var(--gl-mq-dur, 34s) linear infinite;
+                 transform: translate3d(calc(var(--gp) * -14vw), 0, 0) }
+@keyframes gl-mq{ to { translate:-100% 0 } }
+
+/* ── 14 · DUOTONE — releases on SCROLL, ends at FULL colour. Never on food. ── */
+.gl-duo{ position:relative; isolation:isolate }
+.gl-duo img{ filter: grayscale(calc(1 - var(--p))) contrast(calc(1 + (1 - var(--p)) * .1)) }
+.gl-duo::before{ content:""; position:absolute; inset:0; pointer-events:none;
+  background:var(--gl-duo-shadow, #2a2118); mix-blend-mode:multiply; opacity:calc(1 - var(--p)) }
+
+/* ── SAFETY NETS — every one of these resolves to VISIBLE ────────────────── */
+@media (prefers-reduced-motion: reduce){
+  [data-gl-reveal],[data-gl-parallax],[data-gl-push],[data-gl-wipe],
+  [data-gl-track],.gl-ch,.gl-line > .gl-lineinner,.gl-duo img,.gl-lean{
+    opacity:1 !important; transform:none !important; clip-path:none !important;
+    filter:none !important; letter-spacing:normal !important;
+  }
+  .gl-marquee > *{ animation:none }
+  .gl-lume::after{ opacity:0 }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SECTION KIT · v1 — the geometry, already correct.
+
+   WHY THIS EXISTS. Across four measured builds, 57% of every debug edit was
+   fixing layout geometry the build had just written: padding, grid-template,
+   min-width, overflow, position, aspect-ratio. Motion was 5%, because the
+   runtime already owned it. This is the same move, one level up.
+
+   Four failures ate the entire debug phase of two runs — image area (23 rounds),
+   breathe (22), masthead clearance (19), thin bands (6). Every one is solved
+   here by construction.
+
+   YOU SUPPLY: content, imagery, palette tokens, copy, timing.
+   YOU DO NOT WRITE: padding, grid-template-columns, min-width, overflow,
+   position, aspect-ratio. If you are typing those, you picked the wrong section.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root{ --gl-bar:76px; --gl-pad:7vw; --gl-rhythm:13vh }
+
+/* ── MASTHEAD · it must carry its own ground ───────────────────────────────
+   A build shipped a sticky bar with background-color rgba(0,0,0,0) and near-black
+   links. Over pale wood it was marginal; over anything darker it disappeared, and
+   the operator flagged it immediately. A transparent masthead is a bar that works
+   on exactly one background and fails on every other one the page scrolls past. */
+.gl-nav{ position:sticky; top:0; z-index:50; height:var(--gl-bar);
+         display:flex; align-items:center; gap:2rem; padding:0 var(--gl-pad);
+         background-color: color-mix(in oklab, var(--gl-nav-bg, #1a1410) 88%, transparent);
+         /* a flat navbar is a flat ground (check 38i) — a whisper of top light keeps it from
+            being one, without reading as a design decision anyone would notice. */
+         background-image: linear-gradient(180deg,
+           color-mix(in oklab, var(--gl-nav-bg, #1a1410) 68%, white 15%),
+           color-mix(in oklab, var(--gl-nav-bg, #1a1410) 90%, black 22%));
+         backdrop-filter: blur(14px) saturate(1.1);
+         color: var(--gl-nav-ink, #f6efe2); }
+.gl-nav a{ color:inherit; text-decoration:none }
+.gl-nav .gl-nav-end{ margin-left:auto; display:flex; gap:1.6rem; align-items:center }
+/* a light bar over dark imagery: set --gl-nav-bg and --gl-nav-ink together, never one */
+
+/* every section clears the masthead and breathes on the sides */
+.gl-s{ position:relative; padding:calc(var(--gl-bar) + var(--gl-rhythm)) var(--gl-pad) var(--gl-rhythm);
+       isolation:isolate;
+       /* Every section carries a live ground. Two measured runs spent 19 rounds on flat
+          fills and 8 of 20 scroll stretches were dead, because texture was opt-in and
+          nobody opted in. It is not optional any more. */
+       background-image:
+         radial-gradient(120% 80% at calc(18% + var(--gp,0) * 24%) calc(-10% + var(--gp,0) * 30%),
+           color-mix(in oklab, var(--gl-warm,#d8a24a) 11%, transparent), transparent 64%),
+         linear-gradient(180deg, color-mix(in oklab, currentColor 4%, transparent), transparent 38%),
+         var(--gl-grain-url);          /* grain layers INTO the stack, not onto a pseudo */
+       background-size: auto, auto, 170px;
+       background-position: 0 0, 0 0, calc(var(--gp,0) * -70px) calc(var(--gp,0) * 190px); }
+.gl-s > *:not(.gl-rescue){ position:relative; z-index:1 }
+.gl-s--plain{ background-image:none }
+.gl-s--plain::before{ display:none }
+.gl-s--tight { --gl-rhythm:8vh }
+.gl-s--loose { --gl-rhythm:20vh }
+.gl-s--full  { padding:0; min-height:92svh; overflow:clip; display:grid }
+
+/* ── QUIET · one thing, enormous space. THIS IS THE ONE BUILDS SKIP. ────────
+   Both self-audits said the emotional peak lives here and both pages omitted it.
+   Ink stays under 20% by construction, with one big element — that is a quiet
+   screen, not a hole. Put it where the story turns. */
+.gl-quiet{ min-height:96svh; display:grid; place-items:center; text-align:center;
+           padding:var(--gl-bar) 12vw 0; position:relative; isolation:isolate;
+           background-image:
+             radial-gradient(90% 60% at 50% calc(30% + var(--gp,0) * 22%),
+               color-mix(in oklab, var(--gl-warm,#d8a24a) 13%, transparent), transparent 66%); }
+.gl-quiet > *{ max-width:20ch; margin:0 }
+.gl-quiet .gl-q-line{ font-size:clamp(44px,7.5vw,116px); line-height:.95;
+                      padding-block:.10em .18em; text-wrap:balance }
+.gl-quiet .gl-q-note{ margin-top:2.5rem; font-size:.8rem; letter-spacing:.28em;
+                      text-transform:uppercase; opacity:.55 }
+
+/* ── HOLD · a pin that pays. Two images crossfade and the camera pushes while you
+   are held. Three separate builds shipped a 2-3 screen hold in which ONE element moved
+   — the most expensive move on a page, spent on nothing. This one cannot be empty:
+   the crossfade IS the payoff and it is wired to the scroll, not to a trigger. */
+.gl-hold{ height:260svh; position:relative }
+.gl-hold .gl-hold-stick{ position:sticky; top:0; height:100svh; overflow:clip;
+                         display:grid; place-items:center; isolation:isolate }
+.gl-hold img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.gl-hold .gl-hold-a{ opacity:calc(1 - var(--pc,0)); transform:scale(calc(1 + var(--pc,0) * .12)) }
+.gl-hold .gl-hold-b{ opacity:var(--pc,0);           transform:scale(calc(1.12 - var(--pc,0) * .12)) }
+.gl-hold::before{ content:""; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.15) 45%, rgba(0,0,0,.6)) }
+.gl-hold .gl-hold-copy{ position:relative; z-index:2; color:#fff; text-align:center;
+                        padding:0 12vw; max-width:26ch;
+                        opacity:calc(.25 + .75 * var(--pc,0)) }
+
+/* ── SPLIT · image one side, words the other. Image is 55% — image-forward. ── */
+.gl-split{ display:grid; grid-template-columns:1.15fr .85fr; gap:clamp(2rem,5vw,6rem);
+           align-items:center }
+.gl-split--flip > :first-child{ order:2 }
+.gl-split > figure{ margin:0; overflow:clip; border-radius:2px }
+.gl-split > figure > img{ width:100%; height:100%; aspect-ratio:4/5; object-fit:cover;
+                          transform:scale(calc(1 + var(--pc,.5) * .07)) }
+.gl-split > div > *{ max-width:46ch }
+
+/* ── BAND · full-bleed photograph carrying words. Always scrimmed. ─────────── */
+.gl-band{ position:relative; min-height:86svh; display:grid; align-content:center;
+          padding:var(--gl-bar) var(--gl-pad) 0; overflow:clip; isolation:isolate }
+.gl-band > img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;
+                transform:scale(calc(1.02 + var(--pc,.5) * .08)) }
+.gl-band::before{ content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(var(--gl-scrim-angle,100deg),
+    rgba(0,0,0,var(--gl-scrim,.60)), rgba(0,0,0,calc(var(--gl-scrim,.60)*.2)) 78%, transparent) }
+.gl-band > :not(img){ position:relative; z-index:2; max-width:22ch }
+
+/* ── NUM · a number INSIDE a composition. Never alone on a field (check 43b). ── */
+.gl-num{ display:grid; grid-template-columns:auto 1fr; gap:clamp(2rem,5vw,5rem);
+         align-items:center }
+.gl-num > figure{ margin:0; grid-column:1/-1; overflow:clip; max-height:44svh }
+.gl-num > figure > img{ width:100%; height:100%; object-fit:cover }
+.gl-num .gl-n{ font-size:clamp(72px,13vw,190px); line-height:.82; padding-block:.14em .20em;
+               font-variant-numeric:tabular-nums }
+.gl-num .gl-n-say{ max-width:38ch; align-self:end; padding-bottom:1.2em }
+
+/* ── GALLERY · image-forward by construction. Fixes the 40% area floor. ────── */
+.gl-gallery{ display:grid; gap:14px;
+             grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)) }
+.gl-gallery > figure{ margin:0; overflow:clip }
+.gl-gallery > figure > img{ width:100%; aspect-ratio:4/3; object-fit:cover }
+.gl-gallery > figure:first-child{ grid-column:span 2; }
+.gl-gallery > figure:first-child > img{ aspect-ratio:16/10 }
+@media (max-width:900px){ .gl-gallery > figure:first-child{ grid-column:auto } }
+
+/* ── LIST · menu / services, each row carrying a thumbnail. ────────────────── */
+.gl-list{ display:grid; gap:0 }
+.gl-list > *{ display:grid; grid-template-columns:96px 1fr auto; gap:1.4rem;
+              align-items:center; padding:1.2rem 0;
+              border-top:1px solid color-mix(in oklab, currentColor 14%, transparent) }
+.gl-list > *:last-child{ border-bottom:1px solid color-mix(in oklab, currentColor 14%, transparent) }
+.gl-list img{ width:96px; height:72px; object-fit:cover }
+.gl-list p{ margin:.2rem 0 0; max-width:52ch; opacity:.75 }
+
+/* ── QUOTE · never more than two, so nothing squeezes (check 51c). ─────────── */
+.gl-quote{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(28rem,100%),1fr));
+           gap:clamp(2rem,4vw,4rem) }
+.gl-quote blockquote{ margin:0; font-size:clamp(19px,1.7vw,26px); line-height:1.5; max-width:34ch }
+.gl-quote cite{ display:block; margin-top:1.2rem; font-style:normal; font-size:.74rem;
+                letter-spacing:.22em; text-transform:uppercase; opacity:.6 }
+
+/* ── FACTS · locations, hours, contact. Columns that cannot collapse. ─────── */
+.gl-facts{ display:grid; gap:clamp(1.6rem,3vw,3rem);
+           grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)) }
+.gl-facts h3{ font-size:.74rem; letter-spacing:.22em; text-transform:uppercase;
+              opacity:.6; margin:0 0 .8rem }
+.gl-facts p{ margin:.15rem 0; line-height:1.7 }
